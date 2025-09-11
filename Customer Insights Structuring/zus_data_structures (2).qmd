@@ -1,0 +1,202 @@
+---
+title: "zus_data_structures"
+format: html
+editor: visual
+author: Foo Yun Yin
+---
+
+## 2. Data Structuring in R
+
+All survey responses collected for this assignment was distributed through the following methods:
+
+-   Whatsapp Messages
+
+-   In Person with QR Code
+
+-   Instagram Stories
+
+All responses have been used cleaned manually in the csv Excel file:
+
+Why was it cleaned in the Excel file?
+
+-   Excel provides a simple grid interfaces, allowing it to be easy to spot any typos, blanks, or inconsistent answers
+
+-   Much faster for smaller datasets (20+ responses), no need to write an R script for each correction.
+
+How was it cleaned?
+
+-   All typos and entry inconsistencies were manually amended in Excel. (e.g,: Lattte -\> Latte)
+
+-   Favorite Drink section was standardised and consolidated:
+
+    -   Consolidated item variations into one (Iced Americano / Americano -\> Americano)
+
+    -   Standardised capitalisation (Green tea latte -\> Green Tea Latte)
+
+    -   Cleaned up extra spaces or formatting inconsistencies.
+
+    -   All answers were validated against actual menu items.
+
+TO RUN FOLLOWING CODE PLEASE ENSURE THAT CSV FILE IS IN THE SAME FOLDER AS THIS FILE.
+
+```{r}
+# Reading csv file and importing all survey responses. 
+
+zus_survey_response <- read.csv("ZUSresponses.csv")
+```
+
+**Creating vector from Drink Quality survey results.**
+
+**Why was this structure chosen?**\
+This structure was chosen as this data column, it only stores a single numeric field per respondent, a 1D vector maps perfectly to this kind of data shape. Vectors keep a single type of data, this prevents coercion errors and ensures consistent calculations.
+
+This data structure allows for the data to be immediately ready for data analysis as core R functions like mean, median, summary operates directly on vectors without needing to reshape it. Using a vector also helps avoid extra complexity and potential bugs when only a single column containing homogeneous data types is needed.
+
+Overall, a vector keeps the code concise and maintainable for business reporting, by minimising complications.
+
+**What trade offs exist?**\
+As a vector only allows one kind of data type, so any stray text code will force the vector object to become a character, breaking numeric summaries. Thus, it requires data to be completely cleaned beforehand. Vectors are also one dimensional, meaning it cannot analyse the Drink Quality alongside other fields which may be relevant and have cross correlations, to do this, it would require rejoining to full data frame. Vectors also do not carry any metadata over, so that context has to be tracked separately if needed.
+
+**Any challenge in cleaning the raw data manually?**\
+No, there were no challenges in cleaning the raw data. The drink quality portion of the survey was limited to rating only and made compulsory to submit the form, so all responses collected were in proper numeric form. This control on how they could respond also meant that there were no inconsistent formatting nor any missing values. There was no need to manually edit any of it due to controls put in place when creating the form.
+
+However if these control were not put in place, these challenges could have occurred:\
+- cleaning out non-responses or missing data\
+- enforcing valid ranges for the rating data\
+- normalising the surveyed data.
+
+```{r}
+#Creating a vector from Drink Quality survey results
+#using c() ensures a plain base-R vector
+drink_quality_surveyed <- as.numeric(zus_survey_response$Drink.Quality)
+
+#printing to peek at raw values
+print(drink_quality_surveyed)
+
+#What can we do with this data?
+
+#Discover the minimum, 1st quartile (25%), median, mean, 3rd quartile(75%), and maximum rating. 
+#Allows us to quickly see the spread of data
+summary(drink_quality_surveyed)
+
+#This allows us to measure the spread around the mean, telling us how consistent the ratings are
+var(drink_quality_surveyed)
+```
+
+**Creating a matrix from all rating data.**
+
+**Why was this structure chosen?\
+**A matrix fits the ratings block because each respondent answers the same set of 1–5 items, producing a rectangular, homogeneous dataset (rows = respondents, columns = attributes). Storing these in a numeric matrix allows for quick vectorised operations, such as rowMeans() for fast summary. It is efficient at mathematical and statistical analysis.
+
+A matrix also stores data efficiently, effectively using memory as everything is stored as one homogeneous numeric object. Keeping the data together also makes it easy to compare attributes side by side, and enables simple structure checks.
+
+**What trade offs exist?\
+**A matrix can only hold one kind of data, not allowing for mixed data types. It also doesn't carry the metadata, and must be recorded separately if needed. Treating the ratings as numeric in a matrix also assumes equal spacing between categories, as for people's ratings to fo from 2 -\>3 and 4 -\> 5 is not linear. Storing in a data frame would allow for ordinal nuance to be maintained.
+
+A matrix is also homogeneous, and the whole block may be coerced to be presented in character matrix if one of the columns contain any stray text data, and break numeric analysis.
+
+**Any challenge in cleaning the raw data manually?\
+**For this survey section, inputs were constrained to be only 1-5, so cleaning was minimal. Sensible checks still include verifying that all selected columns are numeric, values fall strictly within 1–5, items point the same direction (higher = better), and the matrix row count matches the respondent count to preserve alignment.\
+\
+However, if these controls were not in place, common challenges could be:\
+- stray text data causing the matrix to be a character matrix and messing with numeric analysis\
+- Missing data from people skipping the question, causing uneveness in responses.\
+- Out of range entries ( ratings outside of 1-5)
+
+```{r}
+#Creating a matrix from all the rating data in survey
+
+ratings_matrix <- as.matrix(zus_survey_response[, c("Drink.Quality",
+                                                     "Pricing",
+                                                     "Ambience",
+                                                     "Speed.of.Service",
+                                                     "Mobile.app.experience")])
+
+#printing to see the raw data values
+print(ratings_matrix)
+
+#What can we do with this data?
+
+#get the mean of each rating category and see which category got the highest/lowest mean ratings. 
+sort(colMeans(ratings_matrix), decreasing = TRUE)
+
+```
+
+**Creating a data frame from all data.**
+
+**Why was this structure chosen?\
+**The data frame was chosen as it allows for all the different columns of the survey to be stored. Data frames were designed for heterogeneous columns, so each row stays as a single respondent record, preserving the ID/Timestamps if needed.
+
+This structure also supports grouped summaries and joins like comparing rating means by Gender. It also allows for the dataset to be reshaped between long and wide, allowing for plotting of graphs and reporting without losing alignment. In short, data frames are essential for a comprehensive survey analysis.
+
+**What trade offs exist?\
+**A data frame requires a higher memory and running overhead than a vector or matrix, so purely numerical operations will be slow compared to vectors and matrices. It also has a more complicated internal structure, and if data is not properly formatted may lead to bugs when running any operations. Type inference may also be inconsistent across imports and can corrupt values if not handled properly.\
+\
+As data frames allow mixed types, it can also accumulate messy categories such as M, Male, male, all 3 which corresponds to the same data, unless the levels are standardised.
+
+**Any challenge in cleaning the raw data manually?\
+**As mentioned previously, all ratings survey responses were limited for respondents for only be able to pick from 1-5, thus keeping the data there tidy with no missing values. For age and number of visits per month, an example input of e.g, 17 was provided beside the question, thus guiding the respondents to all respond in the same manner. So all the responses used the same format of pure numerical answers with no spaces. For Gender, it was a multiple choice between Male and Female, thus the results collected was standardised. On whether or not they preferred ZUS over other brands, a multiple choice of yes or no was also given, standardising the answers collected.
+
+For Favorite Drink, it was necessary for me to check the drinks inputted against the actual menu items to ensure it was a valid input, which was very time consuming. Standardising the responses was also required as there were variations of the same answer (e.g, Iced Americano, ice americano, americano) and was manually changed in the csv file. Standardising the capitalisation of each answer was also needed.
+
+```{r}
+#creating a data frame consisting of all survey data
+zus_survey_df <- data.frame(
+  Age            = zus_survey_response$Age,
+  Gender         = factor(zus_survey_response$Gender),
+  DrinkQuality   = zus_survey_response$Drink.Quality,
+  Pricing        = zus_survey_response$Pricing,
+  Ambience       = zus_survey_response$Ambience,
+  SpeedOfService = zus_survey_response$Speed.of.Service,
+  MobileApp      = zus_survey_response$Mobile.app.experience,
+  FavoriteDrink  = zus_survey_response$Favorite.drink.,
+  PreferZUS      = zus_survey_response$Do.you.prefer.ZUS.over.other.brands.,
+  VisitsPerMonth = zus_survey_response$Visits.per.Month
+)
+
+#priting to see the raw values
+print(zus_survey_df)
+
+#What can we do with this data?
+
+# Names the five rating columns so they’re easy to reuse in summaries/plots.
+rating_cols <- c("DrinkQuality","Pricing","Ambience","SpeedOfService","MobileApp")
+
+# Groups rows by Gender, then computes the mean of each rating column within each gender.
+# Missing values are ignored (na.rm=TRUE); results are rounded to 2 d.p.
+# Returns a data frame: one row per Gender, one column per rating item (the group means).
+aggregate(zus_survey_df[rating_cols], list(Gender = zus_survey_df$Gender), 
+          function(x) round(mean(x, na.rm = TRUE), 2))
+
+
+```
+
+**Creating a list from all data.**
+
+**Why was this structure chosen?\
+**A list is the only base R container that can hold heterogeneous objects under clear names, allowing for vectors, matrix and event functions to live under one object. Allowing for clear names also reduces wrong column mistakes and make the code easier to read.
+
+Using a list also helps avoid duplication by storing all ratings together as a matrix and deriving single items on demand, keeping the memory usage lean and data consistent. A list also allows for clear separation of roles, as it can store multiple objects and data structures, being able to hold matrix for fast maths and vectors for segmentation.
+
+**What trade offs exist?\
+**A list does not enforce row alignment across elements. If any vector length differs from the number of rows, you can accidentally mix up the respondents. There is also does not do any type checking, factors, characters and numeric can all coexist, and may cause silent coercion, where R automatically changes type to make an operation possible, leading to unexpected errors and wrong results.
+
+**Any challenge in cleaning the raw data manually?**
+
+Cleaning the raw data wasn't any challenge, as most of the questions respondents had to answer has multiple choices (e.g, only "Male" and "Female choices), and all questions were set to compulsory, so no missing values were noted. The only challenge was the Favorite Drink section where I had to match the survey response against the actual menu to see if the answers actually existed. Normalising and standardising the variation of the same drinks were also needed (e.g, Latte, latte and Iced Latte etc,). I also had to remove any trailing or leading white spaces in this column (Favorite Drink). This is most probably as this question was the most open ended one, with barely any guidance or restraints which caused the data collected to be much messier than the others.
+
+```{r}
+# Creating a list from the information in data frame and the matrix created earlier, proving that lists can store other data structures. 
+zus_survey_list <- list(
+  Age = zus_survey_df$Age,
+  Gender = zus_survey_df$Gender,
+  FavoriteDrink = zus_survey_df$FavoriteDrink,
+  PreferZUS = zus_survey_df$PreferZUS,
+  VisitsPerMonth = zus_survey_df$VisitsPerMonth,
+  overall_ratings = ratings_matrix
+)
+
+#print to see raw values 
+print(zus_survey_list)
+
+```

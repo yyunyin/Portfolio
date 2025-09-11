@@ -1,0 +1,166 @@
+---
+title: "zus_nested_list"
+format: html
+editor: visual
+author: Foo Yun Yin
+---
+
+## Nested Grouping
+
+TO RUN FOLLOWING CODE PLEASE ENSURE THAT CSV FILE IS IN THE SAME FOLDER AS THIS FILE.
+
+This block imports the raw survey CSV and display its columns headers, standardises the empty cells and string "NA" as missing values, and stringAsFactors = FALSE prevents automatic conversion of text to factors. The original field names are peeked at for accurate mapping in subsequent steps.
+
+```{r}
+#read the csv file, keeping original column names and read "" and "NA" as missing
+zus_survey_response <- read.csv("ZUSresponses.csv", na.strings = c("","NA"), stringsAsFactors = FALSE)
+
+# peek at raw column names to map them correctly later
+names(zus_survey_response)
+```
+
+This block constructs a cleaned working data frame with only survey fields required for analysis, adding a RespondentID to provide stable key per respondent while also verifying that the IDs are unique and covers all rows. Columns are then reordered so that the fields appear in a consistent and readable schema. This ensures traceability, reduces join/merge error and standardises the dataset.
+
+```{r}
+
+#build a data frame to easily reference the columns needed later
+zus_survey_df <- data.frame(
+  Age            = zus_survey_response$Age,
+  Gender         = zus_survey_response$Gender,
+  DrinkQuality   = zus_survey_response$Drink.Quality,
+  Pricing        = zus_survey_response$Pricing,
+  Ambience       = zus_survey_response$Ambience,
+  SpeedOfService = zus_survey_response$Speed.of.Service,
+  MobileApp      = zus_survey_response$Mobile.app.experience,
+  FavoriteDrink  = zus_survey_response$Favorite.drink.,
+  PreferZUS      = zus_survey_response$Do.you.prefer.ZUS.over.other.brands.,
+  VisitsPerMonth = zus_survey_response$Visits.per.Month
+)
+
+# Create a simple respondent ID (1, 2, 3 etc), so each respondent can be referenced later
+zus_survey_df$RespondentID <- seq_len(nrow(zus_survey_df))
+
+# sanity check: to confirm IDS are unique and same length as rows
+stopifnot(length(unique(zus_survey_df$RespondentID)) == nrow(zus_survey_df))
+
+#reordering columns for readability
+zus_survey_df <- zus_survey_df[, c("RespondentID", "Age","Gender","DrinkQuality","Pricing","Ambience",
+                                   "SpeedOfService","MobileApp","FavoriteDrink",
+                                   "PreferZUS","VisitsPerMonth")]
+```
+
+This block converts age to numeric values and manually assigns each respondent to an age range (\<20, 20-30, 31+) using a simple loop. The resulting labels are then attached to the data frame as an ordered factor.
+
+```{r}
+# Creating a numeric vector of age for manual banding
+age_vector <- as.numeric(zus_survey_df$Age)
+
+#Manually building the differen age groups with a basic loop
+
+#creates an empty vector the same length as the number of entries in age_vector
+age_groups <- character(length(age_vector)) 
+
+for (i in 1:length(age_vector)) {
+  a <- age_vector[i] #current entry i being looped through
+  if(is.na(a)){
+    age_groups[i] <- NA #handles cases of empty entries but should not occur as datatset had already been manually cleaned
+  } else if (a <= 19) {
+    age_groups[i] <- "<20" # filters those 19 and below
+  } else if (a >= 20 && a <= 30 ) {
+    age_groups[i] <- "20-30" #filters for 20 to 30 inclusive
+  } else {
+    age_groups[i] <- "31+" #filters for 31 and above
+  }
+}
+
+#Attach the age_group back to the data frame
+zus_survey_df$age_groups <- factor(age_groups, levels = c("<20", "20-30", "31+"), ordered = TRUE)
+
+```
+
+This block standardises the Gender column by converting it to a factor with fixed levels, enforcing consistent group labels and ordering. The fixed age groups and gender labels are then declares and will be used to build the nested list after.
+
+```{r}
+#standardise genders into known levels of Male and Female
+zus_survey_df$Gender <- factor(zus_survey_df$Gender, levels = c("Female", "Male"))
+
+#Defining fixed labels to build the nested structure later, ensuring stable shape
+age_levels <- c("<20", "20-30", "31+")
+gender_levels <- c("Female", "Male")
+
+```
+
+This block constructs the nested data structure used for segmentation. It first initialises empty buckets for every age group and gender combination. Then it iterates over each respondent, deriving that respondent's age group and gender, performing a safety check to skip rows with missing or unexpected labels. For each valid row, it then builds a customer record consisting of ID, Profile, Ratings and Behaviour subgroups and appends it to the matching bucket. The result is age_gender_records, a list indexed by age band then gender where each entry is a list of respondent records ready for subgroup retrieval and analysis.
+
+```{r}
+#Create the empty nested list with age and gender buckets
+age_gender_records <- list()
+for (age in age_levels) {
+  age_gender_records[[age]] <- list()
+  for (gender in gender_levels) {
+    age_gender_records[[age]][[gender]] <- list()
+  }
+}
+
+#fill in using a simple loop, bucket (list) is filled with a customer record (list)
+for (i in 1:nrow(zus_survey_df)) {
+  ag <- as.character(zus_survey_df$age_groups[i])
+  g <- as.character(zus_survey_df$Gender[i])
+
+  
+#safety check to skip rows that don't have an age group or gender, should not be necessary as csv was cleaned. Just acting as an insurance.
+  if (is.na(ag) || is.na(g)) next
+  
+#Build a readable nested record for the each respondant
+  records <- list(
+    ID = zus_survey_df$RespondentID[i],
+    Profile = list(
+      Age = zus_survey_df$Age[i],
+      Gender = zus_survey_df$Gender[i],
+      AgeGroup = zus_survey_df$age_groups[i]
+    ),
+    Ratings = list(
+      DrinkQuality = zus_survey_df$DrinkQuality[i],
+      Pricing = zus_survey_df$Pricing[i],
+      Ambience = zus_survey_df$Ambience[i],
+      SpeedofService = zus_survey_df$SpeedOfService[i],
+      MobileApp = zus_survey_df$MobileApp[i]
+    ),
+    Behaviour = list(
+      VisitsPerMonth = zus_survey_df$VisitsPerMonth[i],
+      PreferZUS = zus_survey_df$PreferZUS[i],
+      FavoriteDrink = zus_survey_df$FavoriteDrink[i]
+    )
+  )
+  
+# Append the record to the correct Age-Gender bucket.
+  idx <- length(age_gender_records[[ag]][[g]]) + 1
+  age_gender_records[[ag]][[g]][[idx]] <- records
+}
+
+
+```
+
+This block validates and uses the nested structures. First producing a cross-tab from the data frame to show respondent counts age groups and gender, confirming if the groups and levels are as expected. Next, it iterates through the nested list and prints the count in each bucket, these numbers should match the cross tab. If the two sets of counts differ, it indicates missing labels or a grouping mismatch and must be investigated.
+
+Finally it retrieves the \<20 and Female subgroup from age_gender_records and prints the raw list of customer records fitting into this group, demonstrating how to access records in age_gender_records.
+
+```{r}
+# Quick checks / use
+
+# Cross-tab straight from the data frame: counts by AgeGroup x Gender.
+# sanity check that the bands and gender levels look right.
+table(zus_survey_df$age_groups, zus_survey_df$Gender, useNA = "ifany")
+
+# Counts computed from the nested list (should match the table above, ignoring NAs).
+for (ag in age_levels) {
+  cat("\n", ag, ":\n", sep = "")
+  for (g in gender_levels) {
+    cat("  ", g, ": ", length(age_gender_records[[ag]][[g]]), "\n", sep = "")
+  }
+}
+
+# Example: pull the list of records for females under 20 and print it.
+sub <- age_gender_records[["<20"]][["Female"]]
+print(sub)
+```
