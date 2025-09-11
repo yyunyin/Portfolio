@@ -14,3 +14,6 @@ Databases:
 
 Ethics & Product Proposal: 
 1. Ai Art Detector Proposal
+
+Data Analysis: 
+1. Customer Insight Structuring
