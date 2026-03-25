@@ -1,6 +1,6 @@
 Project Directory: 
 
-Data Strcutures and Algorithms:
+Data Strutures and Algorithms:
 1. Modified Djikstra Train Sync Path Planner
 2. Constrained Class Allocation System
 
